@@ -16,6 +16,7 @@ const $ = (selector) => document.querySelector(selector);
 
 const DEPARTMENTS = ['运营部', '质检部', '采购部', '研发部', '行政部'];
 const CATEGORIES = ['电子设备', '办公耗材', '安全防护', '原材料', '软件服务'];
+const BUDGET_YEARS = [2025, 2026, 2027, 2028];
 
 document.addEventListener('DOMContentLoaded', () => {
   const requiredDate = new Date();
@@ -43,9 +44,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   populateSelect('#budget-form [name="department"]', DEPARTMENTS);
   populateSelect('#budget-form [name="category"]', CATEGORIES);
-  populateSelect('#budget-form [name="year"]', [2026, 2027, 2028]);
+  populateSelect('#budget-form [name="year"]', BUDGET_YEARS);
   populateSelect('#request-form [name="department"]', DEPARTMENTS);
   populateSelect('#request-form [name="category"]', CATEGORIES);
+  populateSelect('#request-form [name="budgetYear"]', BUDGET_YEARS);
+  const currentYear = new Date().getFullYear();
+  $('#request-form [name="budgetYear"]').value = currentYear;
   populateSelect('#dept-select', DEPARTMENTS);
 
   loadOverview();
@@ -98,6 +102,7 @@ async function createRequest(event) {
     quantity: Number(form.quantity.value),
     unit: form.unit.value.trim(),
     budgetCents: toCents(form.budget.value),
+    budgetYear: Number(form.budgetYear.value),
     requiredDate: form.requiredDate.value,
     requester: form.requester.value.trim(),
     department: form.department.value,
@@ -114,6 +119,8 @@ async function createRequest(event) {
     form.requiredDate.value = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
     populateSelect('#request-form [name="department"]', DEPARTMENTS);
     populateSelect('#request-form [name="category"]', CATEGORIES);
+    populateSelect('#request-form [name="budgetYear"]', BUDGET_YEARS);
+    $('#request-form [name="budgetYear"]').value = new Date().getFullYear();
     toast('询价单已创建');
     loadBudgets();
   } catch (error) {
@@ -330,62 +337,81 @@ function renderBudgetTable() {
     container.innerHTML = '<div class="empty">暂无预算台账数据。</div>';
     return;
   }
-  const grouped = {};
+  const byYear = {};
   for (const b of state.budgets) {
-    if (!grouped[b.department]) grouped[b.department] = [];
-    grouped[b.department].push(b);
+    if (!byYear[b.year]) byYear[b.year] = {};
+    if (!byYear[b.year][b.department]) byYear[b.year][b.department] = [];
+    byYear[b.year][b.department].push(b);
   }
   let html = '';
-  for (const dept of Object.keys(grouped).sort()) {
-    const items = grouped[dept];
-    const deptTotal = items.reduce((s, b) => s + b.annualAmountCents, 0);
-    const deptRemaining = items.reduce((s, b) => s + b.remainingCents, 0);
-    const deptOrdered = items.reduce((s, b) => s + b.orderedAmountCents, 0);
+  for (const year of Object.keys(byYear).sort().reverse()) {
+    const depts = byYear[year];
+    const yearTotal = Object.values(depts).flat().reduce((s, b) => s + b.annualAmountCents, 0);
+    const yearRemaining = Object.values(depts).flat().reduce((s, b) => s + b.remainingCents, 0);
+    const yearOrdered = Object.values(depts).flat().reduce((s, b) => s + b.orderedAmountCents, 0);
     html += `
-      <div class="budget-dept-group">
-        <div class="budget-dept-header">
-          <h3>${escapeHTML(dept)}</h3>
+      <div class="budget-year-group">
+        <div class="budget-year-header">
+          <h3>${year} 年度预算</h3>
           <div class="budget-dept-summary">
-            <span>年度额度 <strong>${formatCents(deptTotal)}</strong></span>
-            <span>已下单 <strong>${formatCents(deptOrdered)}</strong></span>
-            <span class="${deptRemaining < 0 ? 'text-danger' : 'text-ok'}">余额 <strong>${formatCents(deptRemaining)}</strong></span>
+            <span>年度总额 <strong>${formatCents(yearTotal)}</strong></span>
+            <span>已下单 <strong>${formatCents(yearOrdered)}</strong></span>
+            <span class="${yearRemaining < 0 ? 'text-danger' : 'text-ok'}">余额 <strong>${formatCents(yearRemaining)}</strong></span>
           </div>
         </div>
-        <table class="budget-table">
-          <thead>
-            <tr>
-              <th>品类</th>
-              <th>年度额度</th>
-              <th>询价占用</th>
-              <th>已下单</th>
-              <th>剩余额度</th>
-              <th>使用率</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${items.map((b) => {
-              const usageRate = b.annualAmountCents > 0 ? Math.round(((b.annualAmountCents - b.remainingCents) / b.annualAmountCents) * 100) : 0;
-              const rateClass = usageRate >= 90 ? 'text-danger' : usageRate >= 70 ? 'text-warn' : 'text-ok';
-              return `
-                <tr>
-                  <td>${escapeHTML(b.category)}</td>
-                  <td>${formatCents(b.annualAmountCents)}</td>
-                  <td>${formatCents(b.reservedCents)}</td>
-                  <td>${formatCents(b.orderedAmountCents)}</td>
-                  <td class="${b.remainingCents < 0 ? 'text-danger' : ''}"><strong>${formatCents(b.remainingCents)}</strong></td>
-                  <td class="${rateClass}"><strong>${usageRate}%</strong></td>
-                  <td>
-                    <button class="btn-sm btn-edit" data-budget-edit="${b.id}" data-amount="${b.annualAmountCents}">调整额度</button>
-                    <button class="btn-sm btn-danger" data-budget-delete="${b.id}">删除</button>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
     `;
+    for (const dept of Object.keys(depts).sort()) {
+      const items = depts[dept];
+      const deptTotal = items.reduce((s, b) => s + b.annualAmountCents, 0);
+      const deptRemaining = items.reduce((s, b) => s + b.remainingCents, 0);
+      const deptOrdered = items.reduce((s, b) => s + b.orderedAmountCents, 0);
+      html += `
+        <div class="budget-dept-group">
+          <div class="budget-dept-header">
+            <h4>${escapeHTML(dept)}</h4>
+            <div class="budget-dept-summary">
+              <span>部门额度 <strong>${formatCents(deptTotal)}</strong></span>
+              <span>已下单 <strong>${formatCents(deptOrdered)}</strong></span>
+              <span class="${deptRemaining < 0 ? 'text-danger' : 'text-ok'}">余额 <strong>${formatCents(deptRemaining)}</strong></span>
+            </div>
+          </div>
+          <table class="budget-table">
+            <thead>
+              <tr>
+                <th>品类</th>
+                <th>年度额度</th>
+                <th>询价占用</th>
+                <th>已下单</th>
+                <th>剩余额度</th>
+                <th>使用率</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items.map((b) => {
+                const usageRate = b.annualAmountCents > 0 ? Math.round(((b.annualAmountCents - b.remainingCents) / b.annualAmountCents) * 100) : 0;
+                const rateClass = usageRate >= 90 ? 'text-danger' : usageRate >= 70 ? 'text-warn' : 'text-ok';
+                return `
+                  <tr>
+                    <td>${escapeHTML(b.category)}</td>
+                    <td>${formatCents(b.annualAmountCents)}</td>
+                    <td>${formatCents(b.reservedCents)}</td>
+                    <td>${formatCents(b.orderedAmountCents)}</td>
+                    <td class="${b.remainingCents < 0 ? 'text-danger' : ''}"><strong>${formatCents(b.remainingCents)}</strong></td>
+                    <td class="${rateClass}"><strong>${usageRate}%</strong></td>
+                    <td>
+                      <button class="btn-sm btn-edit" data-budget-edit="${b.id}" data-amount="${b.annualAmountCents}">调整额度</button>
+                      <button class="btn-sm btn-danger" data-budget-delete="${b.id}">删除</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+    html += `</div>`;
   }
   container.innerHTML = html;
 
@@ -413,22 +439,23 @@ function renderBudgetHint() {
   if (!hintEl) return;
   const dept = $('#request-form [name="department"]')?.value;
   const cat = $('#request-form [name="category"]')?.value;
-  if (!dept || !cat) {
-    hintEl.textContent = '请选择部门和品类查看预算余额';
+  const year = Number($('#request-form [name="budgetYear"]')?.value);
+  if (!dept || !cat || !year) {
+    hintEl.textContent = '请选择部门、品类和年度查看预算余额';
     hintEl.className = 'budget-hint';
     return;
   }
-  const budget = state.budgets.find((b) => b.department === dept && b.category === cat);
+  const budget = state.budgets.find((b) => b.department === dept && b.category === cat && b.year === year);
   if (!budget) {
-    hintEl.textContent = `部门[${dept}]品类[${cat}]暂无预算台账，提交后将不受预算管控`;
+    hintEl.textContent = `部门[${dept}]品类[${cat}]${year}年度暂无预算台账，提交后将不受预算管控`;
     hintEl.className = 'budget-hint hint-none';
     return;
   }
   if (budget.remainingCents <= 0) {
-    hintEl.innerHTML = `⚠️ 部门[${dept}]品类[${cat}]预算已用尽，剩余 <strong class="text-danger">${formatCents(budget.remainingCents)}</strong>`;
+    hintEl.innerHTML = `⚠️ 部门[${dept}]品类[${cat}]${year}年度预算已用尽，剩余 <strong class="text-danger">${formatCents(budget.remainingCents)}</strong>`;
     hintEl.className = 'budget-hint hint-exhausted';
   } else {
-    hintEl.innerHTML = `部门[${dept}]品类[${cat}]剩余额度 <strong class="text-ok">${formatCents(budget.remainingCents)}</strong>（总额 ${formatCents(budget.annualAmountCents)}，已占用 ${formatCents(budget.annualAmountCents - budget.remainingCents)}）`;
+    hintEl.innerHTML = `部门[${dept}]品类[${cat}]${year}年度剩余额度 <strong class="text-ok">${formatCents(budget.remainingCents)}</strong>（总额 ${formatCents(budget.annualAmountCents)}，已占用 ${formatCents(budget.annualAmountCents - budget.remainingCents)}）`;
     hintEl.className = 'budget-hint hint-ok';
   }
 }
@@ -459,7 +486,7 @@ function escapeHTML(value) {
 }
 
 document.addEventListener('change', (e) => {
-  if (e.target.matches('#request-form [name="department"], #request-form [name="category"]')) {
+  if (e.target.matches('#request-form [name="department"], #request-form [name="category"], #request-form [name="budgetYear"]')) {
     renderBudgetHint();
   }
 });

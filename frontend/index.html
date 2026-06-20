@@ -54,10 +54,11 @@
               <label>单位<input name="unit" value="pcs" required /></label>
               <label>预算金额<input name="budget" type="number" min="0" step="0.01" value="7200" required /></label>
               <label>需求日期<input name="requiredDate" type="date" required /></label>
+              <label>预算年度<select name="budgetYear"></select></label>
               <label>申请人<input name="requester" value="Warehouse Team" required /></label>
               <label>部门<select name="department"></select></label>
               <label>品类<select name="category"></select></label>
-              <div id="budget-hint" class="budget-hint full">请选择部门和品类查看预算余额</div>
+              <div id="budget-hint" class="budget-hint full">请选择部门、品类和年度查看预算余额</div>
               <label class="full">备注<textarea name="note">Handheld scanners for outbound inventory checks.</textarea></label>
               <button class="primary-button" type="submit">创建询价单</button>
             </form>

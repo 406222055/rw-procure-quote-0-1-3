@@ -25,6 +25,7 @@ type PurchaseRequest struct {
 	Quantity     int    `json:"quantity"`
 	Unit         string `json:"unit"`
 	BudgetCents  int    `json:"budgetCents"`
+	BudgetYear   int    `json:"budgetYear"`
 	RequiredDate string `json:"requiredDate"`
 	Requester    string `json:"requester"`
 	Department   string `json:"department"`
@@ -186,15 +187,25 @@ func (a *App) handleRequests(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		budgetYear := input.BudgetYear
+		if budgetYear == 0 {
+			if t, err := time.Parse("2006-01-02", input.RequiredDate); err == nil {
+				budgetYear = t.Year()
+			} else {
+				budgetYear = time.Now().Year()
+			}
+		}
+		input.BudgetYear = budgetYear
+
 		a.mu.Lock()
 		if input.Department != "" && input.Category != "" {
-			budget := a.findBudgetLocked(input.Department, input.Category)
+			budget := a.findBudgetLocked(input.Department, input.Category, budgetYear)
 			if budget != nil {
 				remaining := budget.AnnualAmountCents - budget.ReservedCents - budget.OrderedAmountCents
 				if input.BudgetCents > remaining {
 					a.mu.Unlock()
-					writeError(w, http.StatusConflict, fmt.Sprintf("预算不足：部门[%s]品类[%s]剩余额度 %s，本次申请 %s",
-						input.Department, input.Category,
+					writeError(w, http.StatusConflict, fmt.Sprintf("预算不足：部门[%s]品类[%s]%d年度剩余额度 %s，本次申请 %s",
+						input.Department, input.Category, budgetYear,
 						formatCents(remaining), formatCents(input.BudgetCents)))
 					return
 				}
@@ -208,7 +219,7 @@ func (a *App) handleRequests(w http.ResponseWriter, r *http.Request) {
 		input.UpdatedAt = now
 
 		if input.Department != "" && input.Category != "" {
-			budget := a.findBudgetLocked(input.Department, input.Category)
+			budget := a.findBudgetLocked(input.Department, input.Category, budgetYear)
 			if budget != nil {
 				budget.ReservedCents += input.BudgetCents
 				budget.UpdatedAt = now
@@ -346,8 +357,8 @@ func (a *App) createOrder(w http.ResponseWriter, r *http.Request, requestID stri
 		}
 	}
 
-	if req.Department != "" && req.Category != "" {
-		budget := a.findBudgetLocked(req.Department, req.Category)
+	if req.Department != "" && req.Category != "" && req.BudgetYear > 0 {
+		budget := a.findBudgetLocked(req.Department, req.Category, req.BudgetYear)
 		if budget != nil {
 			budget.OrderedAmountCents += total
 			if budget.ReservedCents >= req.BudgetCents {
@@ -396,8 +407,8 @@ func (a *App) handleBudgets(w http.ResponseWriter, r *http.Request) {
 		input.UpdatedAt = now
 
 		a.mu.Lock()
-		existing := a.findBudgetLocked(input.Department, input.Category)
-		if existing != nil && existing.Year == input.Year {
+		existing := a.findBudgetLocked(input.Department, input.Category, input.Year)
+		if existing != nil {
 			existing.AnnualAmountCents = input.AnnualAmountCents
 			existing.UpdatedAt = now
 		} else {
@@ -552,9 +563,9 @@ func (a *App) budgetViewsLocked(role, department string) []BudgetLedgerView {
 	return views
 }
 
-func (a *App) findBudgetLocked(department, category string) *BudgetLedger {
+func (a *App) findBudgetLocked(department, category string, year int) *BudgetLedger {
 	for i := range a.data.Budgets {
-		if a.data.Budgets[i].Department == department && a.data.Budgets[i].Category == category {
+		if a.data.Budgets[i].Department == department && a.data.Budgets[i].Category == category && a.data.Budgets[i].Year == year {
 			return &a.data.Budgets[i]
 		}
 	}
@@ -698,12 +709,14 @@ func validateBudget(b BudgetLedger) error {
 
 func seedData() StoreData {
 	now := time.Now().UTC()
+	year := now.Year()
 	req := PurchaseRequest{
 		ID:           "req-seed-001",
 		ItemName:     "Industrial Tablets",
 		Quantity:     24,
 		Unit:         "pcs",
 		BudgetCents:  960000,
+		BudgetYear:   year,
 		RequiredDate: now.AddDate(0, 0, 25).Format("2006-01-02"),
 		Requester:    "Ops Team",
 		Department:   "运营部",
@@ -713,7 +726,6 @@ func seedData() StoreData {
 		CreatedAt:    now.Add(-2 * time.Hour).Format(time.RFC3339),
 		UpdatedAt:    now.Add(-2 * time.Hour).Format(time.RFC3339),
 	}
-	year := now.Year()
 	return StoreData{
 		Requests: []PurchaseRequest{req},
 		Quotes: []SupplierQuote{
@@ -774,6 +786,17 @@ func seedData() StoreData {
 				AnnualAmountCents:  1200000,
 				ReservedCents:      0,
 				OrderedAmountCents: 113000,
+				CreatedAt:          now.Format(time.RFC3339),
+				UpdatedAt:          now.Format(time.RFC3339),
+			},
+			{
+				ID:                 "budget-seed-004",
+				Department:         "运营部",
+				Category:           "电子设备",
+				Year:               year + 1,
+				AnnualAmountCents:  8000000,
+				ReservedCents:      0,
+				OrderedAmountCents: 0,
 				CreatedAt:          now.Format(time.RFC3339),
 				UpdatedAt:          now.Format(time.RFC3339),
 			},
