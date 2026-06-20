@@ -538,8 +538,10 @@ func (a *App) handleBudgetActions(w http.ResponseWriter, r *http.Request) {
 func (a *App) budgetViewsLocked(role, department string) []BudgetLedgerView {
 	views := make([]BudgetLedgerView, 0, len(a.data.Budgets))
 	for _, b := range a.data.Budgets {
-		if role == "purchaser" && department != "" && b.Department != department {
-			continue
+		if role == "purchaser" {
+			if department == "" || b.Department != department {
+				continue
+			}
 		}
 		views = append(views, BudgetLedgerView{
 			ID:                 b.ID,

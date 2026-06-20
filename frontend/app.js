@@ -51,6 +51,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const currentYear = new Date().getFullYear();
   $('#request-form [name="budgetYear"]').value = currentYear;
   populateSelect('#dept-select', DEPARTMENTS);
+  state.department = $('#dept-select').value || DEPARTMENTS[0];
+  $('#dept-select').value = state.department;
 
   loadOverview();
   loadBudgets();
@@ -69,6 +71,10 @@ function onRoleChange() {
   const deptSelector = $('#dept-select');
   if (state.role === 'purchaser') {
     deptSelector.closest('label').style.display = '';
+    if (!state.department) {
+      state.department = deptSelector.value || DEPARTMENTS[0];
+      deptSelector.value = state.department;
+    }
   } else {
     deptSelector.closest('label').style.display = 'none';
   }
@@ -76,7 +82,8 @@ function onRoleChange() {
 }
 
 function onDeptChange() {
-  state.department = $('#dept-select').value;
+  state.department = $('#dept-select').value || DEPARTMENTS[0];
+  $('#dept-select').value = state.department;
   loadBudgets();
 }
 
@@ -87,7 +94,13 @@ async function loadOverview() {
 }
 
 async function loadBudgets() {
-  const params = new URLSearchParams({ role: state.role, department: state.department });
+  if (state.role === 'purchaser' && !state.department) {
+    state.budgets = [];
+    renderBudgetTable();
+    renderBudgetHint();
+    return;
+  }
+  const params = new URLSearchParams({ role: state.role, department: state.department || '' });
   const budgets = await api(`/api/budgets?${params}`);
   state.budgets = budgets || [];
   renderBudgetTable();

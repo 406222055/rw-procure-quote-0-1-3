@@ -13,24 +13,8 @@
       "category": "电子设备",
       "note": "Rugged tablets for warehouse receiving stations.",
       "status": "quoting",
-      "createdAt": "2026-06-20T05:55:08Z",
-      "updatedAt": "2026-06-20T05:55:08Z"
-    },
-    {
-      "id": "req-cfdc1d20b3a4",
-      "itemName": "Test Normal Item 2027",
-      "quantity": 10,
-      "unit": "pcs",
-      "budgetCents": 3000000,
-      "budgetYear": 2027,
-      "requiredDate": "2027-06-30",
-      "requester": "Test User",
-      "department": "运营部",
-      "category": "电子设备",
-      "note": "Testing normal budget deduction for 2027",
-      "status": "quoting",
-      "createdAt": "2026-06-20T07:56:45Z",
-      "updatedAt": "2026-06-20T07:56:45Z"
+      "createdAt": "2026-06-20T06:30:18Z",
+      "updatedAt": "2026-06-20T06:30:18Z"
     }
   ],
   "quotes": [
@@ -44,7 +28,7 @@
       "paymentTerms": "Net 30",
       "validUntil": "2026-07-01",
       "remark": "Includes standard warranty.",
-      "createdAt": "2026-06-20T06:25:08Z",
+      "createdAt": "2026-06-20T07:00:18Z",
       "totalCents": 0,
       "isRecommended": false
     },
@@ -58,7 +42,7 @@
       "paymentTerms": "50% deposit",
       "validUntil": "2026-07-03",
       "remark": "Lowest unit price but slower delivery.",
-      "createdAt": "2026-06-20T06:35:08Z",
+      "createdAt": "2026-06-20T07:10:18Z",
       "totalCents": 0,
       "isRecommended": false
     }
@@ -73,8 +57,8 @@
       "annualAmountCents": 5000000,
       "reservedCents": 960000,
       "orderedAmountCents": 0,
-      "createdAt": "2026-06-20T07:55:08Z",
-      "updatedAt": "2026-06-20T07:55:08Z"
+      "createdAt": "2026-06-20T08:30:18Z",
+      "updatedAt": "2026-06-20T08:30:18Z"
     },
     {
       "id": "budget-seed-002",
@@ -84,8 +68,8 @@
       "annualAmountCents": 800000,
       "reservedCents": 0,
       "orderedAmountCents": 0,
-      "createdAt": "2026-06-20T07:55:08Z",
-      "updatedAt": "2026-06-20T07:55:08Z"
+      "createdAt": "2026-06-20T08:30:18Z",
+      "updatedAt": "2026-06-20T08:30:18Z"
     },
     {
       "id": "budget-seed-003",
@@ -95,8 +79,8 @@
       "annualAmountCents": 1200000,
       "reservedCents": 0,
       "orderedAmountCents": 113000,
-      "createdAt": "2026-06-20T07:55:08Z",
-      "updatedAt": "2026-06-20T07:55:08Z"
+      "createdAt": "2026-06-20T08:30:18Z",
+      "updatedAt": "2026-06-20T08:30:18Z"
     },
     {
       "id": "budget-seed-004",
@@ -104,10 +88,10 @@
       "category": "电子设备",
       "year": 2027,
       "annualAmountCents": 8000000,
-      "reservedCents": 3000000,
+      "reservedCents": 0,
       "orderedAmountCents": 0,
-      "createdAt": "2026-06-20T07:55:08Z",
-      "updatedAt": "2026-06-20T07:56:45Z"
+      "createdAt": "2026-06-20T08:30:18Z",
+      "updatedAt": "2026-06-20T08:30:18Z"
     }
   ]
 }
