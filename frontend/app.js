@@ -17,6 +17,7 @@ const $ = (selector) => document.querySelector(selector);
 const DEPARTMENTS = ['运营部', '质检部', '采购部', '研发部', '行政部'];
 const CATEGORIES = ['电子设备', '办公耗材', '安全防护', '原材料', '软件服务'];
 const BUDGET_YEARS = [2025, 2026, 2027, 2028];
+const PURCHASER_DEPARTMENT = '运营部';
 
 document.addEventListener('DOMContentLoaded', () => {
   const requiredDate = new Date();
@@ -53,6 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
   populateSelect('#dept-select', DEPARTMENTS);
   state.department = $('#dept-select').value || DEPARTMENTS[0];
   $('#dept-select').value = state.department;
+  applyRoleToDepartmentSelects();
 
   loadOverview();
   loadBudgets();
@@ -66,24 +68,49 @@ function populateSelect(selector, items) {
   if (current && items.includes(current)) el.value = current;
 }
 
-function onRoleChange() {
-  state.role = $('#role-select').value;
-  const deptSelector = $('#dept-select');
-  if (state.role === 'purchaser') {
-    deptSelector.closest('label').style.display = '';
-    if (!state.department) {
-      state.department = deptSelector.value || DEPARTMENTS[0];
-      deptSelector.value = state.department;
+function applyRoleToDepartmentSelects() {
+  const isPurchaser = state.role === 'purchaser';
+  const deptSelect = $('#dept-select');
+  const requestDeptSelect = $('#request-form [name="department"]');
+  const budgetDeptSelect = $('#budget-form [name="department"]');
+  const lockedDept = PURCHASER_DEPARTMENT;
+
+  if (isPurchaser) {
+    state.department = lockedDept;
+    deptSelect.disabled = true;
+    deptSelect.value = lockedDept;
+    deptSelect.closest('label').style.display = '';
+    if (requestDeptSelect) {
+      requestDeptSelect.disabled = true;
+      requestDeptSelect.value = lockedDept;
+    }
+    if (budgetDeptSelect) {
+      budgetDeptSelect.disabled = true;
+      budgetDeptSelect.value = lockedDept;
     }
   } else {
-    deptSelector.closest('label').style.display = 'none';
+    deptSelect.disabled = false;
+    deptSelect.closest('label').style.display = 'none';
+    if (requestDeptSelect) requestDeptSelect.disabled = false;
+    if (budgetDeptSelect) budgetDeptSelect.disabled = false;
   }
+  renderBudgetHint();
+}
+
+function onRoleChange() {
+  state.role = $('#role-select').value;
+  applyRoleToDepartmentSelects();
   loadBudgets();
 }
 
 function onDeptChange() {
-  state.department = $('#dept-select').value || DEPARTMENTS[0];
-  $('#dept-select').value = state.department;
+  if (state.role === 'purchaser') {
+    state.department = PURCHASER_DEPARTMENT;
+    $('#dept-select').value = PURCHASER_DEPARTMENT;
+  } else {
+    state.department = $('#dept-select').value || DEPARTMENTS[0];
+    $('#dept-select').value = state.department;
+  }
   loadBudgets();
 }
 
@@ -94,13 +121,18 @@ async function loadOverview() {
 }
 
 async function loadBudgets() {
-  if (state.role === 'purchaser' && !state.department) {
-    state.budgets = [];
-    renderBudgetTable();
-    renderBudgetHint();
-    return;
+  let requestRole = state.role;
+  let requestDept = state.department || '';
+  if (requestRole === 'purchaser') {
+    requestDept = PURCHASER_DEPARTMENT;
+    if (!requestDept) {
+      state.budgets = [];
+      renderBudgetTable();
+      renderBudgetHint();
+      return;
+    }
   }
-  const params = new URLSearchParams({ role: state.role, department: state.department || '' });
+  const params = new URLSearchParams({ role: requestRole, department: requestDept });
   const budgets = await api(`/api/budgets?${params}`);
   state.budgets = budgets || [];
   renderBudgetTable();
@@ -110,6 +142,10 @@ async function loadBudgets() {
 async function createRequest(event) {
   event.preventDefault();
   const form = event.currentTarget;
+  let deptValue = form.department.value;
+  if (state.role === 'purchaser') {
+    deptValue = PURCHASER_DEPARTMENT;
+  }
   const payload = {
     itemName: form.itemName.value.trim(),
     quantity: Number(form.quantity.value),
@@ -118,7 +154,7 @@ async function createRequest(event) {
     budgetYear: Number(form.budgetYear.value),
     requiredDate: form.requiredDate.value,
     requester: form.requester.value.trim(),
-    department: form.department.value,
+    department: deptValue,
     category: form.category.value,
     note: form.note.value.trim(),
   };
