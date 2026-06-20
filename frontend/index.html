@@ -17,8 +17,20 @@
           <button class="nav-item active" data-target="request-panel">询价申请</button>
           <button class="nav-item" data-target="quote-panel">供应商报价</button>
           <button class="nav-item" data-target="compare-panel">比价下单</button>
+          <button class="nav-item" data-target="budget-panel">预算台账</button>
         </nav>
         <section class="metrics" id="metrics"></section>
+        <div class="role-section">
+          <label class="role-label">当前角色
+            <select id="role-select">
+              <option value="finance">财务（全部门）</option>
+              <option value="purchaser">采购员（本部门）</option>
+            </select>
+          </label>
+          <label class="role-label dept-label" style="display:none">所在部门
+            <select id="dept-select"></select>
+          </label>
+        </div>
       </aside>
 
       <section class="workspace">
@@ -43,6 +55,9 @@
               <label>预算金额<input name="budget" type="number" min="0" step="0.01" value="7200" required /></label>
               <label>需求日期<input name="requiredDate" type="date" required /></label>
               <label>申请人<input name="requester" value="Warehouse Team" required /></label>
+              <label>部门<select name="department"></select></label>
+              <label>品类<select name="category"></select></label>
+              <div id="budget-hint" class="budget-hint full">请选择部门和品类查看预算余额</div>
               <label class="full">备注<textarea name="note">Handheld scanners for outbound inventory checks.</textarea></label>
               <button class="primary-button" type="submit">创建询价单</button>
             </form>
@@ -73,6 +88,25 @@
             <span>按总价推荐，仍可手动选择供应商</span>
           </div>
           <div id="request-list" class="request-list"></div>
+        </section>
+
+        <section class="panel" id="budget-panel">
+          <div class="panel-title">
+            <h3>预算台账</h3>
+            <span>按部门和品类管理年度预算额度</span>
+          </div>
+          <div class="grid">
+            <div class="full">
+              <form id="budget-form" class="form-grid budget-form-inline">
+                <label>部门<select name="department"></select></label>
+                <label>品类<select name="category"></select></label>
+                <label>年度<select name="year"></select></label>
+                <label>年度额度（元）<input name="annualAmount" type="number" min="0.01" step="0.01" value="50000" required /></label>
+                <button class="primary-button" type="submit">录入预算</button>
+              </form>
+            </div>
+          </div>
+          <div id="budget-list" class="budget-list"></div>
         </section>
       </section>
     </main>

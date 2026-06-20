@@ -2,6 +2,9 @@ const state = {
   requests: [],
   quotes: [],
   orders: [],
+  budgets: [],
+  role: 'finance',
+  department: '运营部',
 };
 
 const money = new Intl.NumberFormat('zh-CN', {
@@ -10,6 +13,9 @@ const money = new Intl.NumberFormat('zh-CN', {
 });
 
 const $ = (selector) => document.querySelector(selector);
+
+const DEPARTMENTS = ['运营部', '质检部', '采购部', '研发部', '行政部'];
+const CATEGORIES = ['电子设备', '办公耗材', '安全防护', '原材料', '软件服务'];
 
 document.addEventListener('DOMContentLoaded', () => {
   const requiredDate = new Date();
@@ -31,13 +37,57 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#refresh-btn').addEventListener('click', loadOverview);
   $('#request-form').addEventListener('submit', createRequest);
   $('#quote-form').addEventListener('submit', createQuote);
+  $('#budget-form').addEventListener('submit', createBudget);
+  $('#role-select').addEventListener('change', onRoleChange);
+  $('#dept-select').addEventListener('change', onDeptChange);
+
+  populateSelect('#budget-form [name="department"]', DEPARTMENTS);
+  populateSelect('#budget-form [name="category"]', CATEGORIES);
+  populateSelect('#budget-form [name="year"]', [2026, 2027, 2028]);
+  populateSelect('#request-form [name="department"]', DEPARTMENTS);
+  populateSelect('#request-form [name="category"]', CATEGORIES);
+  populateSelect('#dept-select', DEPARTMENTS);
+
   loadOverview();
+  loadBudgets();
 });
+
+function populateSelect(selector, items) {
+  const el = $(selector);
+  if (!el) return;
+  const current = el.value;
+  el.innerHTML = items.map((item) => `<option value="${item}">${item}</option>`).join('');
+  if (current && items.includes(current)) el.value = current;
+}
+
+function onRoleChange() {
+  state.role = $('#role-select').value;
+  const deptSelector = $('#dept-select');
+  if (state.role === 'purchaser') {
+    deptSelector.closest('label').style.display = '';
+  } else {
+    deptSelector.closest('label').style.display = 'none';
+  }
+  loadBudgets();
+}
+
+function onDeptChange() {
+  state.department = $('#dept-select').value;
+  loadBudgets();
+}
 
 async function loadOverview() {
   const data = await api('/api/overview');
   applyState(data);
   toast('数据已刷新');
+}
+
+async function loadBudgets() {
+  const params = new URLSearchParams({ role: state.role, department: state.department });
+  const budgets = await api(`/api/budgets?${params}`);
+  state.budgets = budgets || [];
+  renderBudgetTable();
+  renderBudgetHint();
 }
 
 async function createRequest(event) {
@@ -50,15 +100,25 @@ async function createRequest(event) {
     budgetCents: toCents(form.budget.value),
     requiredDate: form.requiredDate.value,
     requester: form.requester.value.trim(),
+    department: form.department.value,
+    category: form.category.value,
     note: form.note.value.trim(),
   };
-  const data = await api('/api/requests', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-  applyState(data);
-  form.reset();
-  toast('询价单已创建');
+  try {
+    const data = await api('/api/requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    applyState(data);
+    form.reset();
+    form.requiredDate.value = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
+    populateSelect('#request-form [name="department"]', DEPARTMENTS);
+    populateSelect('#request-form [name="category"]', CATEGORIES);
+    toast('询价单已创建');
+    loadBudgets();
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 async function createQuote(event) {
@@ -87,12 +147,55 @@ async function createQuote(event) {
 }
 
 async function createOrder(requestId, quoteId) {
-  const data = await api(`/api/requests/${requestId}/orders`, {
+  try {
+    const data = await api(`/api/requests/${requestId}/orders`, {
+      method: 'POST',
+      body: JSON.stringify({ quoteId }),
+    });
+    applyState(data);
+    toast('采购订单已生成');
+    loadBudgets();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+async function createBudget(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const payload = {
+    department: form.department.value,
+    category: form.category.value,
+    year: Number(form.year.value),
+    annualAmountCents: toCents(form.annualAmount.value),
+  };
+  await api('/api/budgets', {
     method: 'POST',
-    body: JSON.stringify({ quoteId }),
+    body: JSON.stringify(payload),
   });
-  applyState(data);
-  toast('采购订单已生成');
+  toast('预算台账已创建');
+  loadBudgets();
+}
+
+async function updateBudgetAmount(budgetId, annualAmountCents) {
+  await api(`/api/budgets/${budgetId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ annualAmountCents }),
+  });
+  toast('预算额度已更新');
+  loadBudgets();
+}
+
+async function deleteBudget(budgetId) {
+  try {
+    await api(`/api/budgets/${budgetId}`, {
+      method: 'DELETE',
+    });
+    toast('预算台账已删除');
+    loadBudgets();
+  } catch (error) {
+    toast(error.message);
+  }
 }
 
 async function api(path, options = {}) {
@@ -121,11 +224,15 @@ function renderMetrics() {
   const quoteCount = state.quotes.length;
   const orderCount = state.orders.length;
   const totalSpend = state.orders.reduce((sum, order) => sum + order.totalCents, 0);
+  const totalBudget = state.budgets.reduce((sum, b) => sum + b.annualAmountCents, 0);
+  const totalRemaining = state.budgets.reduce((sum, b) => sum + b.remainingCents, 0);
   $('#metrics').innerHTML = [
     metric('待比价询价单', openRequests),
     metric('已收报价', quoteCount),
     metric('已生成订单', orderCount),
     metric('订单金额', formatCents(totalSpend)),
+    metric('年度预算总额', formatCents(totalBudget)),
+    metric('预算余额', formatCents(totalRemaining)),
   ].join('');
 }
 
@@ -159,6 +266,8 @@ function renderRequestCard(request) {
   const statusBadge = order
     ? `<span class="badge done">已下单 ${escapeHTML(order.orderNo)}</span>`
     : '<span class="badge warn">报价中</span>';
+  const deptBadge = request.department ? `<span class="badge">部门 ${escapeHTML(request.department)}</span>` : '';
+  const catBadge = request.category ? `<span class="badge">品类 ${escapeHTML(request.category)}</span>` : '';
   return `
     <article class="request-card">
       <div class="request-head">
@@ -169,7 +278,7 @@ function renderRequestCard(request) {
             <span class="badge">预算 ${formatCents(request.budgetCents)}</span>
             <span class="badge">需求 ${escapeHTML(request.requiredDate)}</span>
             <span class="badge">申请 ${escapeHTML(request.requester)}</span>
-            ${statusBadge}
+            ${deptBadge}${catBadge}${statusBadge}
           </div>
         </div>
         <div>${quotes.length} 家报价</div>
@@ -214,6 +323,116 @@ function renderQuoteTable(request, quotes, order) {
   `;
 }
 
+function renderBudgetTable() {
+  const container = $('#budget-list');
+  if (!container) return;
+  if (!state.budgets.length) {
+    container.innerHTML = '<div class="empty">暂无预算台账数据。</div>';
+    return;
+  }
+  const grouped = {};
+  for (const b of state.budgets) {
+    if (!grouped[b.department]) grouped[b.department] = [];
+    grouped[b.department].push(b);
+  }
+  let html = '';
+  for (const dept of Object.keys(grouped).sort()) {
+    const items = grouped[dept];
+    const deptTotal = items.reduce((s, b) => s + b.annualAmountCents, 0);
+    const deptRemaining = items.reduce((s, b) => s + b.remainingCents, 0);
+    const deptOrdered = items.reduce((s, b) => s + b.orderedAmountCents, 0);
+    html += `
+      <div class="budget-dept-group">
+        <div class="budget-dept-header">
+          <h3>${escapeHTML(dept)}</h3>
+          <div class="budget-dept-summary">
+            <span>年度额度 <strong>${formatCents(deptTotal)}</strong></span>
+            <span>已下单 <strong>${formatCents(deptOrdered)}</strong></span>
+            <span class="${deptRemaining < 0 ? 'text-danger' : 'text-ok'}">余额 <strong>${formatCents(deptRemaining)}</strong></span>
+          </div>
+        </div>
+        <table class="budget-table">
+          <thead>
+            <tr>
+              <th>品类</th>
+              <th>年度额度</th>
+              <th>询价占用</th>
+              <th>已下单</th>
+              <th>剩余额度</th>
+              <th>使用率</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((b) => {
+              const usageRate = b.annualAmountCents > 0 ? Math.round(((b.annualAmountCents - b.remainingCents) / b.annualAmountCents) * 100) : 0;
+              const rateClass = usageRate >= 90 ? 'text-danger' : usageRate >= 70 ? 'text-warn' : 'text-ok';
+              return `
+                <tr>
+                  <td>${escapeHTML(b.category)}</td>
+                  <td>${formatCents(b.annualAmountCents)}</td>
+                  <td>${formatCents(b.reservedCents)}</td>
+                  <td>${formatCents(b.orderedAmountCents)}</td>
+                  <td class="${b.remainingCents < 0 ? 'text-danger' : ''}"><strong>${formatCents(b.remainingCents)}</strong></td>
+                  <td class="${rateClass}"><strong>${usageRate}%</strong></td>
+                  <td>
+                    <button class="btn-sm btn-edit" data-budget-edit="${b.id}" data-amount="${b.annualAmountCents}">调整额度</button>
+                    <button class="btn-sm btn-danger" data-budget-delete="${b.id}">删除</button>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+  container.innerHTML = html;
+
+  container.querySelectorAll('[data-budget-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const budgetId = btn.dataset.budgetEdit;
+      const currentAmount = Number(btn.dataset.amount) / 100;
+      const newAmount = prompt('请输入新的年度额度（元）：', currentAmount);
+      if (newAmount !== null && !isNaN(Number(newAmount))) {
+        updateBudgetAmount(budgetId, toCents(newAmount));
+      }
+    });
+  });
+  container.querySelectorAll('[data-budget-delete]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (confirm('确定要删除该预算台账吗？已有占用的台账无法删除。')) {
+        deleteBudget(btn.dataset.budgetDelete);
+      }
+    });
+  });
+}
+
+function renderBudgetHint() {
+  const hintEl = $('#budget-hint');
+  if (!hintEl) return;
+  const dept = $('#request-form [name="department"]')?.value;
+  const cat = $('#request-form [name="category"]')?.value;
+  if (!dept || !cat) {
+    hintEl.textContent = '请选择部门和品类查看预算余额';
+    hintEl.className = 'budget-hint';
+    return;
+  }
+  const budget = state.budgets.find((b) => b.department === dept && b.category === cat);
+  if (!budget) {
+    hintEl.textContent = `部门[${dept}]品类[${cat}]暂无预算台账，提交后将不受预算管控`;
+    hintEl.className = 'budget-hint hint-none';
+    return;
+  }
+  if (budget.remainingCents <= 0) {
+    hintEl.innerHTML = `⚠️ 部门[${dept}]品类[${cat}]预算已用尽，剩余 <strong class="text-danger">${formatCents(budget.remainingCents)}</strong>`;
+    hintEl.className = 'budget-hint hint-exhausted';
+  } else {
+    hintEl.innerHTML = `部门[${dept}]品类[${cat}]剩余额度 <strong class="text-ok">${formatCents(budget.remainingCents)}</strong>（总额 ${formatCents(budget.annualAmountCents)}，已占用 ${formatCents(budget.annualAmountCents - budget.remainingCents)}）`;
+    hintEl.className = 'budget-hint hint-ok';
+  }
+}
+
 function formatCents(cents) {
   return money.format((Number(cents) || 0) / 100);
 }
@@ -227,7 +446,7 @@ function toast(message) {
   el.textContent = message;
   el.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => el.classList.remove('show'), 1800);
+  toast.timer = setTimeout(() => el.classList.remove('show'), 2500);
 }
 
 function escapeHTML(value) {
@@ -238,3 +457,9 @@ function escapeHTML(value) {
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
 }
+
+document.addEventListener('change', (e) => {
+  if (e.target.matches('#request-form [name="department"], #request-form [name="category"]')) {
+    renderBudgetHint();
+  }
+});
